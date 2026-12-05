@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#526b5c">
+  <meta name="description" content="Record daily attendance and review student attendance rates.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Attendance Monitor">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.13.0/mammoth.browser.min.js" defer></script>
+  <script src="supabase-config.js" defer></script>
+  <script src="app.js" defer></script>
+  <title>Student Attendance Monitoring System</title>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <a class="brand" href="./"><span class="brand-icon" aria-hidden="true">A</span><span>Attendance Monitor</span></a>
+      <button id="install-button" type="button">Install app</button>
+    </header>
+
+    <section class="intro">
+      <p class="eyebrow">CLASSROOM OVERVIEW</p>
+      <h1>Student attendance</h1>
+      <p class="intro-copy">Take a quick roll call and keep track of class attendance over time.</p>
+    </section>
+
+    <section id="auth-panel" class="panel auth-panel">
+      <p class="eyebrow">CLOUD ATTENDANCE</p>
+      <h2>Sign in to your attendance account</h2>
+      <p class="auth-copy">Create an account once, then use the same email and password on your other devices.</p>
+      <form id="auth-form">
+        <label for="auth-email">Email address</label>
+        <input id="auth-email" type="email" autocomplete="email" required>
+        <label for="auth-password">Password</label>
+        <input id="auth-password" type="password" autocomplete="current-password" minlength="6" required>
+        <div class="auth-actions">
+          <button type="submit" data-auth-action="signin">Sign in</button>
+          <button type="submit" data-auth-action="signup">Create account</button>
+        </div>
+      </form>
+      <p id="auth-message" class="auth-message" role="status" aria-live="polite"></p>
+    </section>
+
+    <div id="app-content" hidden>
+    <div class="account-bar"><span>Signed in as <strong id="account-email"></strong></span><button id="sign-out-button" type="button">Sign out</button></div>
+    <p id="app-message" class="app-message" role="status" aria-live="polite" hidden></p>
+    <details class="quick-guide" open>
+      <summary>Quick start guide</summary>
+      <ol>
+        <li>Choose a section or create one for your class.</li>
+        <li>Add students to the selected section. The BSIT-E class list is added automatically.</li>
+        <li>Choose the attendance date.</li>
+        <li>Tap Present, Excused, or Absent for each student. Use Mark all present or Undo all for the selected date and section.</li>
+        <li>Check Student summary for each student’s attendance rate.</li>
+      </ol>
+      <p>Records are saved to your account. Sign in with the same account on another device to open them there.</p>
+    </details>
+    <section class="summary-grid" aria-label="Attendance summary">
+      <article class="summary-card"><span class="summary-icon">♙</span><div><p>Students</p><strong id="student-count">0</strong></div></article>
+      <article class="summary-card"><span class="summary-icon present-icon">✓</span><div><p>Present today</p><strong id="present-count">0</strong></div></article>
+      <article class="summary-card"><span class="summary-icon excused-icon">E</span><div><p>Excused today</p><strong id="excused-count">0</strong></div></article>
+      <article class="summary-card"><span class="summary-icon absent-icon">–</span><div><p>Absent today</p><strong id="absent-count">0</strong></div></article>
+      <article class="summary-card"><span class="summary-icon unmarked-icon">·</span><div><p>Not marked today</p><strong id="not-marked-count">0</strong></div></article>
+      <article class="summary-card"><span class="summary-icon rate-icon">%</span><div><p>Class attendance</p><strong id="class-rate">—</strong></div></article>
+    </section>
+
+    <section class="panel section-toolbar" aria-label="Class sections">
+      <label for="section-select">Selected section
+        <select id="section-select" aria-label="Selected section"></select>
+      </label>
+      <form id="section-form" class="section-form">
+        <label class="visually-hidden" for="section-name">New section name</label>
+        <input id="section-name" type="text" maxlength="60" placeholder="Create a section" required>
+        <button type="submit">Add section</button>
+      </form>
+      <button id="delete-section-button" class="delete-section-button" type="button">Delete section</button>
+    </section>
+
+    <section class="main-grid">
+      <section class="panel roster-panel">
+        <details class="student-list-details" open>
+          <summary class="student-list-toggle"><span><span class="eyebrow">STUDENT LIST</span><strong>Students</strong></span><span id="roster-total" class="small-count">0 students</span><span class="collapse-arrow" aria-hidden="true">⌄</span></summary>
+        <form id="student-form" class="add-form">
+          <label class="visually-hidden" for="student-name">Student name</label>
+          <input id="student-name" type="text" maxlength="60" placeholder="Add a student name" required>
+          <button type="submit" aria-label="Add student">+</button>
+        </form>
+        <details class="bulk-import">
+          <summary>Import students</summary>
+          <p>Choose an Excel spreadsheet or Word document (.docx), or paste a list. The app will collect the names and show them for review before adding them. Duplicate names in this section are skipped.</p>
+          <label class="csv-upload-button" for="student-list-file">Choose file</label>
+          <input id="student-list-file" class="visually-hidden" type="file" accept=".xlsx,.xls,.docx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/csv,text/plain">
+          <span id="csv-file-name" class="csv-file-name" hidden></span>
+          <label class="paste-names-label" for="bulk-student-names">Or paste names here</label>
+          <textarea id="bulk-student-names" rows="5" maxlength="20000" placeholder="Juan Dela Cruz"></textarea>
+          <button id="preview-import" class="preview-import-button" type="button">Preview names</button>
+          <div id="bulk-import-preview" class="bulk-import-preview" role="status" aria-live="polite" hidden>
+            <span id="bulk-import-summary"></span>
+            <button id="confirm-import" class="confirm-import-button" type="button" disabled>Import names</button>
+          </div>
+          <details id="import-names-details" class="import-names-details" hidden>
+            <summary>Review names</summary>
+            <ol id="import-names-list"></ol>
+          </details>
+        </details>
+        <label class="visually-hidden" for="student-search">Find a student</label>
+        <input id="student-search" class="student-search" type="search" placeholder="Find a student">
+        <div id="roster-list" class="roster-list"></div>
+        <div id="roster-pagination" class="list-pagination" aria-label="Student list pages"></div>
+        </details>
+      </section>
+
+      <section class="panel attendance-panel">
+        <div class="section-heading attendance-heading"><div><p class="eyebrow">DAILY RECORD</p><h2>Attendance</h2></div><label class="date-label" for="attendance-date">Date<input id="attendance-date" type="date"></label></div>
+        <div class="attendance-legend"><span><i class="present-dot"></i>Present</span><span><i class="excused-dot"></i>Excused</span><span><i class="absent-dot"></i>Absent</span><span><i class="unmarked-dot"></i>Not marked</span></div>
+        <div id="attendance-list" class="attendance-list" aria-live="polite"></div>
+        <div id="attendance-pagination" class="list-pagination" aria-label="Attendance pages"></div>
+        <div class="attendance-bulk-actions"><button id="mark-all-present" class="mark-all-button" type="button">Mark all present</button><button id="undo-all-button" class="undo-all-button" type="button">Undo all</button></div>
+      </section>
+    </section>
+
+    <section class="panel report-panel">
+      <div class="section-heading"><div><p class="eyebrow">ATTENDANCE HISTORY</p><h2>Student summary</h2></div><span class="report-note">Based on recorded school days</span></div>
+      <div id="report-list" class="report-list"></div>
+      <div id="report-pagination" class="list-pagination" aria-label="Student summary pages"></div>
+    </section>
+
+    <footer><span>Student Attendance Monitoring System</span><span>Records are saved to your cloud account.</span></footer>
+    </div>
+  </main>
+</body>
+</html>
